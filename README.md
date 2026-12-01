@@ -1,5 +1,9 @@
 # midas-cli
 
+![Language](https://img.shields.io/badge/Python-3776AB?logo=python&logoColor=white)
+![License](https://img.shields.io/badge/license-MIT-green)
+![Status](https://img.shields.io/badge/status-active-brightgreen)
+
 MIDAS Civil NX 的命令行桥。**不点界面、不开 GUI 自动化**，直接走官方 Open API（HTTP），把建模、查表、跑分析、取结果变成一条条命令——所以它能被 AI agent 直接调。
 
 ```
