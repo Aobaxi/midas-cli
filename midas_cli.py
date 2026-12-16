@@ -9,7 +9,7 @@
 用法：
     python midas_cli.py status                 # 验证连接
     python midas_cli.py key <MAPIKEY>          # 保存 key
-    python midas_cli.py opt [--show]           # 看当前配置（key 打码）
+    python midas_cli.py opt                    # 看当前配置（key 打码）
     python midas_cli.py summary                # 模型概览：各表条数
     python midas_cli.py get NODE               # 读表
     python midas_cli.py post NODE '{"Assign":{...}}'
@@ -105,16 +105,16 @@ def dump(obj, args) -> None:
         os.makedirs(os.path.dirname(os.path.abspath(args.out)) or ".", exist_ok=True)
         with open(args.out, "w", encoding="utf-8") as f:
             f.write(text)
-        n = count_rows(obj)
+        n = count_rows(obj, table_name(args.table) if args.cmd == "get" else None)
         print(f"OK -> {args.out}" + (f"  rows={n}" if n is not None else ""))
         return
     print(text)
 
 
-def count_rows(obj) -> int | None:
+def count_rows(obj, table=None) -> int | None:
     if not isinstance(obj, dict):
         return None
-    for k in ("Assign", "DATA", "data", "rows"):
+    for k in (table, "Assign", "DATA", "data", "rows", "summary"):
         v = obj.get(k)
         if isinstance(v, dict):
             return len(v)
@@ -125,17 +125,17 @@ def count_rows(obj) -> int | None:
     return 0
 
 
-def trim(obj, limit: int):
+def trim(obj, limit: int, table=None):
     """把过大的 dict 截断到 limit 条（保持结构）。"""
     if not isinstance(obj, dict):
         return obj
-    for k in ("Assign", "DATA", "data", "rows"):
+    for k in (table, "Assign", "DATA", "data", "rows"):
         v = obj.get(k)
         if isinstance(v, dict) and len(v) > limit:
             items = list(v.items())[:limit]
-            return {k: dict(items), "_truncated": len(v), "_total": len(v)}
+            return {**obj, k: dict(items), "_truncated": len(v), "_total": len(v)}
         if isinstance(v, list) and len(v) > limit:
-            return {k: v[:limit], "_truncated": len(v), "_total": len(v)}
+            return {**obj, k: v[:limit], "_truncated": len(v), "_total": len(v)}
     return obj
 
 
@@ -191,6 +191,8 @@ def main() -> None:
     r.add_argument("json", nargs="?", default=None)
 
     args = p.parse_args()
+    if args.max < 1:
+        p.error("--max must be a positive integer")
     try:
         sys.stdout.reconfigure(encoding="utf-8")
     except Exception:
@@ -211,7 +213,7 @@ def main() -> None:
     if args.cmd == "opt":
         cfg = load_config()
         key = cfg.get("mapi_key", "")
-        masked = (key[:6] + "..." + key[-6:]) if len(key) > 14 else ("(空)" if not key else key)
+        masked = "(已设置)" if key else "(空)"
         print(json.dumps({
             "config": CONFIG_PATH,
             "mapi_key": masked,
@@ -235,7 +237,7 @@ def main() -> None:
         for t, label in SUMMARY_TABLES:
             try:
                 r = client.request("GET", f"/db/{t}", timeout=args.timeout)
-                n = count_rows(r)
+                n = count_rows(r, t)
                 out[t] = {"label": label, "count": n}
             except Exception as e:
                 out[t] = {"label": label, "error": str(e)[:120]}
@@ -246,8 +248,8 @@ def main() -> None:
     if args.cmd == "get":
         t = table_name(args.table)
         r = client.request("GET", f"/db/{t}", timeout=args.timeout)
-        if not args.raw:
-            r = trim(r, args.max)
+        if not args.raw and not args.out:
+            r = trim(r, args.max, t)
         dump(r, args)
         return
 

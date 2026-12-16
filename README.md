@@ -20,7 +20,7 @@ Midas 的界面自动化太脆。控件树经常取不到，弹个模态框能�
 ## 装
 
 ```bash
-pip install midas-nx
+python -m pip install -r requirements.txt
 ```
 
 `midas_nx` 是第三方 MIT 开源 SDK（[MIDAS-API-NX-SDK](https://github.com/Dennis5882/MIDAS-API-NX-SDK)），不是 MIDAS 官方产品。
@@ -39,14 +39,16 @@ MAPI-Key 在 Midas 里打开「工具 → API 设置」生成。默认存到 `~/
 {"mapi_key": "...", "base_url": "https://moa-engineers.midasit.com:443/civil", "product": "civil"}
 ```
 
-## 一次完整的活
+## 从读取到导出
+
+通用参数放在子命令前。`get` 的控制台预览默认最多显示 500 行，`--out` 保存完整响应。写入与分析示例仅在模型副本上试用，先核对材料、单元号和工况。
 
 ```bash
 # 1. 看模型里有什么
-python midas_cli.py summary --out model.json
+python midas_cli.py --out model.json summary
 
 # 2. 读节点，对一下坐标
-python midas_cli.py get NODE --max 20
+python midas_cli.py --max 20 get NODE
 
 # 3. 建单元
 python midas_cli.py post ELEM '{"Assign":{"1":{"ID":1,"TYPE":"BEAM","MATL":1,"SECT":1,"NODE":[1,2]}}}'
@@ -58,7 +60,7 @@ python midas_cli.py op ANALYSIS '{"ANALYSIS":{"CASE":["STL1"],"EXECUTE":true}}'
 python midas_cli.py result BEAMFORCE '{"Argument":{"BEAMFORCE":[{"ELEM":1,"LCNAME":"STL1"}]}}'
 ```
 
-JSON 参数写起来烦的话，存成文件用 `@` 引进去，上面第 3、5 步就是这么干的。
+JSON 参数写起来烦的话，存成文件用 `@` 引进去，例如 `python midas_cli.py result BEAMFORCE @bf.json`。
 
 ## 命令
 
@@ -87,6 +89,10 @@ JSON 参数写起来烦的话，存成文件用 `@` 引进去，上面第 3、5 
 `summary` 是逐表请求的，每张之间停 150ms，模型大了会慢一点。这是为了不触发限流，不是卡了。
 
 只支持 Civil NX 的 API 路径。Gen NX 得改 `base_url` 和表名。
+
+## 离线测试
+
+`python -m unittest -v` 用模拟响应检查表名、JSON 文件、截断和完整导出，不会连接模型。
 
 ## License
 
