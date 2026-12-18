@@ -1,7 +1,7 @@
 #!/usr/bin/env python
 """MIDAS Civil NX Open API 命令行桥。
 
-给 DSH 里的 AI（鲸鱼娘）直接读写 Midas 模型用：不点界面、走 HTTP API。
+通过 HTTP API 读写 MIDAS 模型。
 
 配置：~/.dsh/midas-agent/config.json
     {"mapi_key": "...", "base_url": "https://moa-engineers.midasit.com:443/civil", "product": "civil"}
@@ -98,15 +98,17 @@ def table_name(raw: str) -> str:
     return raw.upper()
 
 
-def dump(obj, args) -> None:
+def dump(obj, args, *, failed=False) -> None:
     """输出：--out 写文件，否则 stdout 打（带行数截断）。"""
     text = json.dumps(obj, ensure_ascii=False, indent=1)
     if args.out:
         os.makedirs(os.path.dirname(os.path.abspath(args.out)) or ".", exist_ok=True)
         with open(args.out, "w", encoding="utf-8") as f:
             f.write(text)
-        n = count_rows(obj, table_name(args.table) if args.cmd == "get" else None)
-        print(f"OK -> {args.out}" + (f"  rows={n}" if n is not None else ""))
+        key = table_name(args.table) if args.cmd == "get" else None
+        n = count_rows(obj, "delete" if args.cmd == "del" else key)
+        status = "FAILED" if failed else "OK"
+        print(f"{status} -> {args.out}" + (f"  rows={n}" if n is not None else ""))
         return
     print(text)
 
@@ -269,10 +271,16 @@ def main() -> None:
                 continue
             try:
                 r = client.request("DELETE", f"/db/{t}/{one}", timeout=args.timeout)
-                res.append({"id": one, "ok": True, "resp": r})
+                if isinstance(r, dict) and r.get("error"):
+                    res.append({"id": one, "ok": False, "error": str(r["error"])[:200]})
+                else:
+                    res.append({"id": one, "ok": True, "resp": r})
             except Exception as e:
                 res.append({"id": one, "ok": False, "error": str(e)[:200]})
-        dump({"delete": res}, args)
+        failed = any(not row["ok"] for row in res)
+        dump({"delete": res}, args, failed=failed)
+        if failed:
+            raise SystemExit(1)
         return
 
     if args.cmd in ("op", "result", "view", "doc"):
